@@ -1,8 +1,10 @@
-run_id=52608484892
-job_status=failure
-updated_at=2026-12-29T20:37:18Z
-total 1.6M
--rw-r--r-- 1 runner runner  11K Dec 29 20:37 convert-linux.log
--rw-r--r-- 1 runner runner 1.5M Dec 29 20:37 fixture.zip
--rw-r--r-- 1 runner runner  18K Dec 29 20:37 pip-install.log
--rw-r--r-- 1 runner runner   70 Dec 29 20:37 status.txt
+run_id=52608967267
+job_status=success
+updated_at=2026-12-29T20:40:33Z
+total 42M
+-rw-r--r-- 1 runner runner  36M Dec 29 20:40 BeatThisFinal0-mlpackage.zip
+-rw-r--r-- 1 runner runner 3.9M Dec 29 20:40 BeatThisSmall0-mlpackage.zip
+-rw-r--r-- 1 runner runner  13K Dec 29 20:40 convert-linux.log
+-rw-r--r-- 1 runner runner 1.5M Dec 29 20:40 fixture.zip
+-rw-r--r-- 1 runner runner  18K Dec 29 20:40 pip-install.log
+-rw-r--r-- 1 runner runner   70 Dec 29 20:40 status.txt

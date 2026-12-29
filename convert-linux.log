@@ -14,7 +14,7 @@
   assert rot_dim <= t.shape[-1], f'feature dimension {t.shape[-1]} is not of sufficient size to rotate in all the positions {rot_dim}'
 /opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/site-packages/beat_this/model/beat_tracker.py:318: TracerWarning: Iterating over a tensor might cause the trace to be incorrect. Passing a tensor of different shape won't change the number of iterations executed (and might lead to errors or silently give incorrect results).
   beat, downbeat = rearrange(beat_downbeat, "b t c -> c b t", c=2)
-[small0] traced ok in 4.5s
+[small0] traced ok in 6.1s
 Failed to load _MLModelProxy: No module named 'coremltools.libcoremlpython'
 Failed to load _MLCPUComputeDeviceProxy: No module named 'coremltools.libcoremlpython'
 Failed to load _MLGPUComputeDeviceProxy: No module named 'coremltools.libcoremlpython'
@@ -25,51 +25,37 @@ Failed to load _MLModelProxy: No module named 'coremltools.libcoremlpython'
 Failed to load _MLModelAssetProxy: No module named 'coremltools.libcoremlpython'
 Model is not in eval mode. Consider calling '.eval()' on your model prior to conversion
 Tuple detected at graph output. This will be flattened in the converted model.
-Converting PyTorch Frontend ==> MIL Ops:   0%|          | 0/3040 [00:00<?, ? ops/s]Converting PyTorch Frontend ==> MIL Ops:  23%|██▎       | 703/3040 [00:00<00:00, 7025.84 ops/s]Converting PyTorch Frontend ==> MIL Ops:  46%|████▋     | 1413/3040 [00:00<00:00, 7065.79 ops/s]Converting PyTorch Frontend ==> MIL Ops:  70%|███████   | 2133/3040 [00:00<00:00, 7118.95 ops/s]Converting PyTorch Frontend ==> MIL Ops:  94%|█████████▍| 2860/3040 [00:00<00:00, 7178.30 ops/s]Converting PyTorch Frontend ==> MIL Ops: 100%|█████████▉| 3038/3040 [00:00<00:00, 6101.47 ops/s]
-Running MIL frontend_pytorch pipeline:   0%|          | 0/5 [00:00<?, ? passes/s]Running MIL frontend_pytorch pipeline: 100%|██████████| 5/5 [00:00<00:00, 58.72 passes/s]
-Running MIL default pipeline:   0%|          | 0/89 [00:00<?, ? passes/s]Running MIL default pipeline:   7%|▋         | 6/89 [00:00<00:01, 58.62 passes/s]Running MIL default pipeline:  16%|█▌        | 14/89 [00:00<00:01, 69.71 passes/s]Running MIL default pipeline:  25%|██▍       | 22/89 [00:00<00:00, 71.52 passes/s]Running MIL default pipeline:  34%|███▎      | 30/89 [00:00<00:00, 73.58 passes/s]Running MIL default pipeline:  43%|████▎     | 38/89 [00:00<00:00, 61.92 passes/s]Running MIL default pipeline:  51%|█████     | 45/89 [00:00<00:00, 62.67 passes/s]Running MIL default pipeline:  60%|█████▉    | 53/89 [00:00<00:00, 66.38 passes/s]Running MIL default pipeline:  67%|██████▋   | 60/89 [00:01<00:01, 25.80 passes/s]Running MIL default pipeline:  73%|███████▎  | 65/89 [00:01<00:00, 24.97 passes/s]Running MIL default pipeline:  84%|████████▍ | 75/89 [00:01<00:00, 35.41 passes/s]Running MIL default pipeline:  94%|█████████▍| 84/89 [00:01<00:00, 44.33 passes/s]Running MIL default pipeline: 100%|██████████| 89/89 [00:02<00:00, 44.07 passes/s]
-Running MIL backend_mlprogram pipeline:   0%|          | 0/12 [00:00<?, ? passes/s]Running MIL backend_mlprogram pipeline:  83%|████████▎ | 10/12 [00:00<00:00, 90.89 passes/s]Running MIL backend_mlprogram pipeline: 100%|██████████| 12/12 [00:00<00:00, 93.47 passes/s]
-[small0] skip_model_load kw not accepted ("compute_units" parameter must be of type: coremltools.ComputeUnit), retrying without it
+Converting PyTorch Frontend ==> MIL Ops:   0%|          | 0/3040 [00:00<?, ? ops/s]Converting PyTorch Frontend ==> MIL Ops:  16%|█▌        | 481/3040 [00:00<00:00, 4806.12 ops/s]Converting PyTorch Frontend ==> MIL Ops:  32%|███▏      | 974/3040 [00:00<00:00, 4855.31 ops/s]Converting PyTorch Frontend ==> MIL Ops:  49%|████▊     | 1478/3040 [00:00<00:00, 4931.38 ops/s]Converting PyTorch Frontend ==> MIL Ops:  65%|██████▌   | 1978/3040 [00:00<00:00, 4955.15 ops/s]Converting PyTorch Frontend ==> MIL Ops:  82%|████████▏ | 2488/3040 [00:00<00:00, 5003.18 ops/s]Converting PyTorch Frontend ==> MIL Ops:  98%|█████████▊| 2989/3040 [00:00<00:00, 3823.58 ops/s]Converting PyTorch Frontend ==> MIL Ops: 100%|█████████▉| 3038/3040 [00:00<00:00, 4331.04 ops/s]
+Running MIL frontend_pytorch pipeline:   0%|          | 0/5 [00:00<?, ? passes/s]Running MIL frontend_pytorch pipeline:  80%|████████  | 4/5 [00:00<00:00, 38.07 passes/s]Running MIL frontend_pytorch pipeline: 100%|██████████| 5/5 [00:00<00:00, 39.48 passes/s]
+Running MIL default pipeline:   0%|          | 0/89 [00:00<?, ? passes/s]Running MIL default pipeline:   4%|▍         | 4/89 [00:00<00:02, 35.42 passes/s]Running MIL default pipeline:  11%|█         | 10/89 [00:00<00:01, 47.80 passes/s]Running MIL default pipeline:  18%|█▊        | 16/89 [00:00<00:01, 49.61 passes/s]Running MIL default pipeline:  24%|██▎       | 21/89 [00:00<00:01, 48.61 passes/s]Running MIL default pipeline:  29%|██▉       | 26/89 [00:00<00:01, 49.00 passes/s]Running MIL default pipeline:  37%|███▋      | 33/89 [00:00<00:01, 54.09 passes/s]Running MIL default pipeline:  44%|████▍     | 39/89 [00:00<00:01, 38.36 passes/s]Running MIL default pipeline:  51%|█████     | 45/89 [00:01<00:01, 42.33 passes/s]Running MIL default pipeline:  57%|█████▋    | 51/89 [00:01<00:00, 44.62 passes/s]Running MIL default pipeline:  63%|██████▎   | 56/89 [00:01<00:00, 36.54 passes/s]Running MIL default pipeline:  69%|██████▊   | 61/89 [00:02<00:01, 14.60 passes/s]Running MIL default pipeline:  73%|███████▎  | 65/89 [00:02<00:01, 14.49 passes/s]Running MIL default pipeline:  81%|████████  | 72/89 [00:02<00:00, 20.54 passes/s]Running MIL default pipeline:  89%|████████▉ | 79/89 [00:02<00:00, 26.98 passes/s]Running MIL default pipeline:  97%|█████████▋| 86/89 [00:02<00:00, 28.65 passes/s]Running MIL default pipeline: 100%|██████████| 89/89 [00:02<00:00, 29.90 passes/s]
+Running MIL backend_mlprogram pipeline:   0%|          | 0/12 [00:00<?, ? passes/s]Running MIL backend_mlprogram pipeline:  58%|█████▊    | 7/12 [00:00<00:00, 64.53 passes/s]Running MIL backend_mlprogram pipeline: 100%|██████████| 12/12 [00:00<00:00, 65.95 passes/s]
+[small0] saved mlpackage build/BeatThisSmall0.mlpackage (11.4s total)
+wrote BeatThisSmall0-mlpackage.zip (4037763 bytes)
+[small0] DONE in 11.5s
+
+========== Converting final0 -> BeatThisFinal0 ==========
+[final0] PT chunk out shapes: (1500,), (1500,)
+/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/site-packages/beat_this/model/beat_tracker.py:291: TracerWarning: Using len to get tensor shape might cause the trace to be incorrect. Recommended usage would be tensor.shape[0]. Passing a tensor of different shape might lead to errors or silently give incorrect results.
+  b = len(x)
+/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/site-packages/beat_this/model/roformer.py:117: TracerWarning: Iterating over a tensor might cause the trace to be incorrect. Passing a tensor of different shape won't change the number of iterations executed (and might lead to errors or silently give incorrect results).
+  q, k, v = rearrange(
+/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/site-packages/rotary_embedding_torch/rotary_embedding_torch.py:340: TracerWarning: Converting a tensor to a Python boolean might cause the trace to be incorrect. We can't record the data flow of Python values, so this value will be treated as a constant in the future. This means that the trace might not generalize to other inputs!
+  if (
+/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/site-packages/rotary_embedding_torch/rotary_embedding_torch.py:343: TracerWarning: Converting a tensor to a Python boolean might cause the trace to be incorrect. We can't record the data flow of Python values, so this value will be treated as a constant in the future. This means that the trace might not generalize to other inputs!
+  (offset + seq_len) <= self.cached_freqs_seq_len
+/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/site-packages/rotary_embedding_torch/rotary_embedding_torch.py:64: TracerWarning: Converting a tensor to a Python boolean might cause the trace to be incorrect. We can't record the data flow of Python values, so this value will be treated as a constant in the future. This means that the trace might not generalize to other inputs!
+  assert rot_dim <= t.shape[-1], f'feature dimension {t.shape[-1]} is not of sufficient size to rotate in all the positions {rot_dim}'
+/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/site-packages/beat_this/model/beat_tracker.py:318: TracerWarning: Iterating over a tensor might cause the trace to be incorrect. Passing a tensor of different shape won't change the number of iterations executed (and might lead to errors or silently give incorrect results).
+  beat, downbeat = rearrange(beat_downbeat, "b t c -> c b t", c=2)
+[final0] traced ok in 8.4s
 Model is not in eval mode. Consider calling '.eval()' on your model prior to conversion
 Tuple detected at graph output. This will be flattened in the converted model.
-Converting PyTorch Frontend ==> MIL Ops:   0%|          | 0/3040 [00:00<?, ? ops/s]Converting PyTorch Frontend ==> MIL Ops:  24%|██▍       | 722/3040 [00:00<00:00, 7185.06 ops/s]Converting PyTorch Frontend ==> MIL Ops:  48%|████▊     | 1450/3040 [00:00<00:00, 7232.45 ops/s]Converting PyTorch Frontend ==> MIL Ops:  72%|███████▏  | 2174/3040 [00:00<00:00, 7229.19 ops/s]Converting PyTorch Frontend ==> MIL Ops:  95%|█████████▌| 2897/3040 [00:00<00:00, 7222.32 ops/s]Converting PyTorch Frontend ==> MIL Ops: 100%|█████████▉| 3038/3040 [00:00<00:00, 5911.59 ops/s]
-Running MIL frontend_pytorch pipeline:   0%|          | 0/5 [00:00<?, ? passes/s]Running MIL frontend_pytorch pipeline: 100%|██████████| 5/5 [00:00<00:00, 54.70 passes/s]
-Running MIL default pipeline:   0%|          | 0/89 [00:00<?, ? passes/s]Running MIL default pipeline:   7%|▋         | 6/89 [00:00<00:01, 56.28 passes/s]Running MIL default pipeline:  16%|█▌        | 14/89 [00:00<00:01, 66.05 passes/s]Running MIL default pipeline:  24%|██▎       | 21/89 [00:00<00:01, 66.96 passes/s]Running MIL default pipeline:  33%|███▎      | 29/89 [00:00<00:00, 69.21 passes/s]Running MIL default pipeline:  40%|████      | 36/89 [00:00<00:00, 57.74 passes/s]Running MIL default pipeline:  48%|████▊     | 43/89 [00:00<00:00, 58.66 passes/s]Running MIL default pipeline:  57%|█████▋    | 51/89 [00:00<00:00, 62.40 passes/s]Running MIL default pipeline:  65%|██████▌   | 58/89 [00:00<00:00, 55.00 passes/s]Running MIL default pipeline:  72%|███████▏  | 64/89 [00:01<00:01, 21.32 passes/s]Running MIL default pipeline:  82%|████████▏ | 73/89 [00:01<00:00, 29.50 passes/s]Running MIL default pipeline:  92%|█████████▏| 82/89 [00:01<00:00, 38.28 passes/s]Running MIL default pipeline: 100%|██████████| 89/89 [00:02<00:00, 39.87 passes/s]Running MIL default pipeline: 100%|██████████| 89/89 [00:02<00:00, 42.68 passes/s]
-Running MIL backend_mlprogram pipeline:   0%|          | 0/12 [00:00<?, ? passes/s]Running MIL backend_mlprogram pipeline:  83%|████████▎ | 10/12 [00:00<00:00, 90.14 passes/s]Running MIL backend_mlprogram pipeline: 100%|██████████| 12/12 [00:00<00:00, 92.81 passes/s]
-Traceback (most recent call last):
-  File "/home/runner/work/coda-mac-motion/coda-mac-motion/tools/convert_beat_this_linux.py", line 154, in convert_one
-    ct_model = ct.convert(
-               ^^^^^^^^^^^
-  File "/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/site-packages/coremltools/converters/_converters_entry.py", line 635, in convert
-    mlmodel = mil_convert(
-              ^^^^^^^^^^^^
-  File "/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/site-packages/coremltools/converters/mil/converter.py", line 186, in mil_convert
-    return _mil_convert(
-           ^^^^^^^^^^^^^
-  File "/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/site-packages/coremltools/converters/mil/converter.py", line 237, in _mil_convert
-    return modelClass(
-           ^^^^^^^^^^^
-  File "/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/site-packages/coremltools/models/model.py", line 435, in __init__
-    raise TypeError('"compute_units" parameter must be of type: coremltools.ComputeUnit')
-TypeError: "compute_units" parameter must be of type: coremltools.ComputeUnit
+Converting PyTorch Frontend ==> MIL Ops:   0%|          | 0/3042 [00:00<?, ? ops/s]Converting PyTorch Frontend ==> MIL Ops:  17%|█▋        | 502/3042 [00:00<00:00, 5019.51 ops/s]Converting PyTorch Frontend ==> MIL Ops:  33%|███▎      | 1014/3042 [00:00<00:00, 5072.19 ops/s]Converting PyTorch Frontend ==> MIL Ops:  50%|█████     | 1522/3042 [00:00<00:00, 5057.95 ops/s]Converting PyTorch Frontend ==> MIL Ops:  67%|██████▋   | 2028/3042 [00:00<00:00, 3462.65 ops/s]Converting PyTorch Frontend ==> MIL Ops:  83%|████████▎ | 2522/3042 [00:00<00:00, 3872.33 ops/s]Converting PyTorch Frontend ==> MIL Ops: 100%|█████████▉| 3040/3042 [00:00<00:00, 4243.79 ops/s]Converting PyTorch Frontend ==> MIL Ops: 100%|█████████▉| 3040/3042 [00:00<00:00, 4231.17 ops/s]
+Running MIL frontend_pytorch pipeline:   0%|          | 0/5 [00:00<?, ? passes/s]Running MIL frontend_pytorch pipeline:  80%|████████  | 4/5 [00:00<00:00, 34.09 passes/s]Running MIL frontend_pytorch pipeline: 100%|██████████| 5/5 [00:00<00:00, 35.76 passes/s]
+Running MIL default pipeline:   0%|          | 0/89 [00:00<?, ? passes/s]Running MIL default pipeline:   4%|▍         | 4/89 [00:00<00:02, 34.73 passes/s]Running MIL default pipeline:  11%|█         | 10/89 [00:00<00:01, 46.00 passes/s]Running MIL default pipeline:  17%|█▋        | 15/89 [00:00<00:01, 47.08 passes/s]Running MIL default pipeline:  22%|██▏       | 20/89 [00:00<00:01, 46.02 passes/s]Running MIL default pipeline:  28%|██▊       | 25/89 [00:00<00:01, 46.67 passes/s]Running MIL default pipeline:  35%|███▍      | 31/89 [00:00<00:01, 50.19 passes/s]Running MIL default pipeline:  42%|████▏     | 37/89 [00:00<00:01, 37.76 passes/s]Running MIL default pipeline:  47%|████▋     | 42/89 [00:01<00:01, 37.85 passes/s]Running MIL default pipeline:  54%|█████▍    | 48/89 [00:01<00:00, 41.15 passes/s]Running MIL default pipeline:  61%|██████    | 54/89 [00:01<00:00, 44.84 passes/s]Running MIL default pipeline:  66%|██████▋   | 59/89 [00:02<00:02, 10.88 passes/s]Running MIL default pipeline:  71%|███████   | 63/89 [00:02<00:02, 11.57 passes/s]Running MIL default pipeline:  74%|███████▍  | 66/89 [00:03<00:01, 12.64 passes/s]Running MIL default pipeline:  82%|████████▏ | 73/89 [00:03<00:00, 18.78 passes/s]Running MIL default pipeline:  90%|████████▉ | 80/89 [00:03<00:00, 25.22 passes/s]Running MIL default pipeline:  97%|█████████▋| 86/89 [00:03<00:00, 25.15 passes/s]Running MIL default pipeline: 100%|██████████| 89/89 [00:03<00:00, 24.99 passes/s]
+Running MIL backend_mlprogram pipeline:   0%|          | 0/12 [00:00<?, ? passes/s]Running MIL backend_mlprogram pipeline:  58%|█████▊    | 7/12 [00:00<00:00, 63.05 passes/s]Running MIL backend_mlprogram pipeline: 100%|██████████| 12/12 [00:00<00:00, 64.42 passes/s]
+[final0] saved mlpackage build/BeatThisFinal0.mlpackage (13.8s total)
+wrote BeatThisFinal0-mlpackage.zip (37618817 bytes)
+[final0] DONE in 15.0s
 
-During handling of the above exception, another exception occurred:
-
-Traceback (most recent call last):
-  File "/home/runner/work/coda-mac-motion/coda-mac-motion/tools/convert_beat_this_linux.py", line 194, in <module>
-    convert_one("small0", "weights/small0.ckpt", "BeatThisSmall0", chunk_mel, "fixture")
-  File "/home/runner/work/coda-mac-motion/coda-mac-motion/tools/convert_beat_this_linux.py", line 170, in convert_one
-    ct_model = ct.convert(
-               ^^^^^^^^^^^
-  File "/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/site-packages/coremltools/converters/_converters_entry.py", line 635, in convert
-    mlmodel = mil_convert(
-              ^^^^^^^^^^^^
-  File "/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/site-packages/coremltools/converters/mil/converter.py", line 186, in mil_convert
-    return _mil_convert(
-           ^^^^^^^^^^^^^
-  File "/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/site-packages/coremltools/converters/mil/converter.py", line 237, in _mil_convert
-    return modelClass(
-           ^^^^^^^^^^^
-  File "/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/site-packages/coremltools/models/model.py", line 435, in __init__
-    raise TypeError('"compute_units" parameter must be of type: coremltools.ComputeUnit')
-TypeError: "compute_units" parameter must be of type: coremltools.ComputeUnit
+ALL LINUX CONVERSIONS FINISHED in 26.7s
