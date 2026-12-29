@@ -1,0 +1,81 @@
+name: Convert Beat This on Linux
+
+on:
+  push:
+    branches: [convert-linux]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+jobs:
+  convert-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install CPU PyTorch and coremltools
+        run: |
+          set -o pipefail
+          python3 -m pip install --upgrade pip
+          python3 -m pip install --no-cache-dir -i https://pypi.org/simple "numpy==1.26.4" "coremltools==8.3.0" einops rotary-embedding-torch soxr soundfile scipy typing_extensions sympy networkx jinja2 filelock fsspec 2>&1 | tee pip-install.log
+          python3 -m pip install --no-cache-dir --no-deps --index-url https://download.pytorch.org/whl/cpu torch==2.2.2 torchaudio==2.2.2 2>&1 | tee -a pip-install.log
+          python3 -m pip install --no-cache-dir --no-deps -i https://pypi.org/simple "beat-this==1.1.0" 2>&1 | tee -a pip-install.log
+          python3 -c "import torch, torchaudio, coremltools, numpy; print('VERSIONS:', torch.__version__, torchaudio.__version__, coremltools.__version__, numpy.__version__)" 2>&1 | tee -a pip-install.log
+
+      - name: Download checkpoints and convert to mlpackage
+        run: |
+          set -o pipefail
+          mkdir -p weights
+          curl -L --fail --retry 3 -o weights/small0.ckpt https://cloud.cp.jku.at/public.php/dav/files/7ik4RrBKTS273gp/small0.ckpt
+          curl -L --fail --retry 3 -o weights/final0.ckpt https://cloud.cp.jku.at/public.php/dav/files/7ik4RrBKTS273gp/final0.ckpt
+          python3 -u tools/convert_beat_this_linux.py 2>&1 | tee convert-linux.log
+
+      - name: Publish to artifacts-model-linux branch
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p out_stage
+          for f in *-mlpackage.zip convert-linux.log pip-install.log; do
+            if [ -f "$f" ]; then cp "$f" out_stage/; fi
+          done
+          if [ -d fixture ]; then
+            cd fixture
+            zip -qr ../fixture.zip .
+            cd ..
+            cp fixture.zip out_stage/
+          fi
+          {
+            echo "run_id=${{ github.run_id }}"
+            echo "job_status=${{ job.status }}"
+            echo "updated_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            ls -lh out_stage
+          } > out_stage/status.txt
+
+          BRANCH="artifacts-model-linux"
+          WORK="/tmp/art-model-linux"
+          rm -rf "$WORK"
+          AUTH_URL="https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          if git ls-remote --exit-code --heads "$AUTH_URL" "$BRANCH" >/dev/null 2>&1; then
+            git clone --depth 1 --branch "$BRANCH" "$AUTH_URL" "$WORK"
+          else
+            mkdir -p "$WORK"
+            git -C "$WORK" init
+            git -C "$WORK" checkout --orphan "$BRANCH"
+            git -C "$WORK" remote add origin "$AUTH_URL"
+          fi
+          find "$WORK" -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
+          cp -R out_stage/. "$WORK/"
+          git -C "$WORK" config user.name "github-actions[bot]"
+          git -C "$WORK" config user.email "github-actions[bot]@users.noreply.github.com"
+          git -C "$WORK" add -A
+          git -C "$WORK" commit -m "update ${BRANCH} run ${{ github.run_id }}" || true
+          git -C "$WORK" push --force origin "HEAD:${BRANCH}"
