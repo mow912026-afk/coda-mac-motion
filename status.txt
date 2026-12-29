@@ -1,0 +1,8 @@
+run_id=52608484892
+job_status=failure
+updated_at=2026-12-29T20:37:18Z
+total 1.6M
+-rw-r--r-- 1 runner runner  11K Dec 29 20:37 convert-linux.log
+-rw-r--r-- 1 runner runner 1.5M Dec 29 20:37 fixture.zip
+-rw-r--r-- 1 runner runner  18K Dec 29 20:37 pip-install.log
+-rw-r--r-- 1 runner runner   70 Dec 29 20:37 status.txt
