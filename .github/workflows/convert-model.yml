@@ -26,22 +26,18 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Select Xcode toolchain and inspect Python env
+      - name: Select Xcode toolchain
         run: |
           XCODE_APP="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)"
           if [ -n "$XCODE_APP" ]; then
             echo "DEVELOPER_DIR=$XCODE_APP/Contents/Developer" >> "$GITHUB_ENV"
           fi
-          which -a python3 || true
-          python3 -c "import sys; print(sys.executable, sys.version)" || true
-          env | grep -i -E "pip|index|proxy" || true
           xcrun -f coremlcompiler
 
       - name: Install Python dependencies from official PyPI
         run: |
           set -o pipefail
-          python3 -m pip install -i https://pypi.org/simple --upgrade pip 2>&1 | tee pip-install.log
-          python3 -m pip install -i https://pypi.org/simple --only-binary=:all: "numpy" "torch>=2.4,<2.8" "torchaudio>=2.4,<2.8" "coremltools>=8.1,<9.0" einops rotary-embedding-torch soxr soundfile scipy 2>&1 | tee -a pip-install.log
+          python3 -m pip install -i https://pypi.org/simple "numpy==1.26.4" "torch==2.2.2" "torchaudio==2.2.2" "coremltools==8.3.0" einops rotary-embedding-torch soxr soundfile scipy 2>&1 | tee pip-install.log
           python3 -m pip install -i https://pypi.org/simple --no-deps "beat-this==1.1.0" 2>&1 | tee -a pip-install.log
 
       - name: Download checkpoints, convert and verify
@@ -68,3 +64,46 @@ jobs:
               gh release upload mac-motion "$logf" --repo "$GITHUB_REPOSITORY" --clobber || true
             fi
           done
+
+  compile-check:
+    runs-on: macos-15-intel
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 26 toolchain
+        run: |
+          XCODE_APP="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$XCODE_APP" ]; then
+            ls -d /Applications/Xcode*.app || true
+            exit 1
+          fi
+          echo "DEVELOPER_DIR=$XCODE_APP/Contents/Developer" >> "$GITHUB_ENV"
+          export DEVELOPER_DIR="$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+
+      - name: Clone upstream, decode v3 patch and verify sha256
+        run: |
+          set -euo pipefail
+          git clone https://github.com/Wow-CaiCai/Coda.git src
+          git -C src checkout 1e8deb626ff2b2d270bd967a2a9e1c8f674b8c4c
+          python3 -c "import base64,gzip; data=gzip.decompress(base64.b64decode(open('$GITHUB_WORKSPACE/motion-mac-v3-test.patch.gz.b64','rb').read())); open('$GITHUB_WORKSPACE/motion-mac.patch','wb').write(data)"
+          echo "6baa7814d727c4ad8242305e80dd6892e880d73fc5b54242476b5a7dfbbfc018  $GITHUB_WORKSPACE/motion-mac.patch" | shasum -a 256 -c -
+          git -C src apply --check "$GITHUB_WORKSPACE/motion-mac.patch"
+          git -C src apply --verbose "$GITHUB_WORKSPACE/motion-mac.patch"
+
+      - name: Swift build single-arch debug preflight
+        working-directory: src
+        run: |
+          set -o pipefail
+          swift build -c debug --product Coda 2>&1 | tee "$GITHUB_WORKSPACE/compile-check.log"
+
+      - name: Upload compile-check log
+        if: always()
+        run: |
+          if [ -f compile-check.log ]; then
+            gh release upload mac-motion compile-check.log --repo "$GITHUB_REPOSITORY" --clobber || true
+          fi
