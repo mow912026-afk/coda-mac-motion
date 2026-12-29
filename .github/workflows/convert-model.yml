@@ -13,7 +13,7 @@ env:
 
 jobs:
   convert:
-    runs-on: macos-14
+    runs-on: macos-26
     timeout-minutes: 25
 
     steps:
@@ -23,17 +23,10 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Select Xcode toolchain with coremlcompiler
+      - name: Verify pinned Xcode 26.3 coremlcompiler
         run: |
-          if [ -d /Applications/Xcode_26.3.app ]; then
-            XCODE_APP="/Applications/Xcode_26.3.app"
-          else
-            XCODE_APP="$(ls -d /Applications/Xcode_16*.app /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)"
-          fi
-          if [ -n "$XCODE_APP" ]; then
-            echo "DEVELOPER_DIR=$XCODE_APP/Contents/Developer" >> "$GITHUB_ENV"
-            export DEVELOPER_DIR="$XCODE_APP/Contents/Developer"
-          fi
+          export DEVELOPER_DIR="/Applications/Xcode_26.3.app/Contents/Developer"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
           xcodebuild -version
           xcrun -f coremlcompiler
 
