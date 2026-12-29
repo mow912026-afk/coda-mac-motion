@@ -32,14 +32,17 @@ jobs:
           if [ -n "$XCODE_APP" ]; then
             echo "DEVELOPER_DIR=$XCODE_APP/Contents/Developer" >> "$GITHUB_ENV"
           fi
+          which python3
+          python3 --version
           xcodebuild -version || true
           xcrun -f coremlcompiler
 
       - name: Install Python dependencies
         run: |
-          python3 -m pip install --upgrade pip
-          python3 -m pip install "torch==2.5.1" "torchaudio==2.5.1" "coremltools==8.3.0" "numpy<2.0" einops rotary-embedding-torch soxr soundfile scipy
-          python3 -m pip install --no-deps "beat-this==1.1.0"
+          set -o pipefail
+          python3 -m pip install --upgrade pip 2>&1 | tee pip-install.log
+          python3 -m pip install "numpy<2.0" "torch>=2.4,<2.7" "torchaudio>=2.4,<2.7" "coremltools>=8.1,<9.0" einops rotary-embedding-torch soxr soundfile scipy 2>&1 | tee -a pip-install.log
+          python3 -m pip install --no-deps "beat-this==1.1.0" 2>&1 | tee -a pip-install.log
 
       - name: Download checkpoints, convert and verify
         run: |
@@ -52,7 +55,7 @@ jobs:
       - name: Upload model archives and verification log
         if: always()
         run: |
-          ls -la *.zip convert-beat.log 2>/dev/null || true
+          ls -la *.zip *.log 2>/dev/null || true
           gh release view mac-motion --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create mac-motion --repo "$GITHUB_REPOSITORY" \
               --title "Coda Mac 动态封面预览" \
@@ -60,6 +63,8 @@ jobs:
           if ls *.zip >/dev/null 2>&1; then
             gh release upload mac-motion *.zip --repo "$GITHUB_REPOSITORY" --clobber
           fi
-          if [ -f convert-beat.log ]; then
-            gh release upload mac-motion convert-beat.log --repo "$GITHUB_REPOSITORY" --clobber
-          fi
+          for logf in convert-beat.log pip-install.log; do
+            if [ -f "$logf" ]; then
+              gh release upload mac-motion "$logf" --repo "$GITHUB_REPOSITORY" --clobber || true
+            fi
+          done
