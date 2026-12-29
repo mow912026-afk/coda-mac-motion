@@ -2,22 +2,19 @@ name: Convert Beat This CoreML
 
 on:
   push:
-    branches: [convert-beat-model]
+    branches: [convert-only]
   workflow_dispatch:
 
 permissions:
   contents: write
 
-concurrency:
-  group: convert-beat-this
-  cancel-in-progress: true
+env:
+  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
 jobs:
   convert:
     runs-on: macos-14
     timeout-minutes: 25
-    env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
     steps:
       - uses: actions/checkout@v4
@@ -95,94 +92,6 @@ jobs:
           fi
           find "$WORK" -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
           cp -R out_stage/. "$WORK/"
-          git -C "$WORK" config user.name "github-actions[bot]"
-          git -C "$WORK" config user.email "github-actions[bot]@users.noreply.github.com"
-          git -C "$WORK" add -A
-          git -C "$WORK" commit -m "update ${BRANCH} run ${{ github.run_id }}" || true
-          git -C "$WORK" push --force origin "HEAD:${BRANCH}"
-
-  compile-check:
-    runs-on: macos-26
-    timeout-minutes: 35
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Verify pinned Xcode 26.3
-        run: |
-          [ -d "$DEVELOPER_DIR" ] || { echo "Pinned Xcode not on this runner" >&2; exit 1; }
-          xcodebuild -version
-
-      - name: Reassemble and fix verified patch by sha256
-        run: |
-          mkdir -p diag
-          set -o pipefail
-          python3 - << 'PYEOF' 2>&1 | tee diag/patch_fix.log
-          old_in = ''.join(open('motion-mac-v3-test.patch.gz.b64').read().split())
-          s = old_in
-          assert s.count('jVyr3fRA4TBjBjWBTW1xyuVUvdYodpj') == 1
-          s = s.replace('jVyr3fRA4TBjBjWBTW1xyuVUvdYodpj', 'jVyr3fRA4TBjBjWEbTW1xyuVUvdYodpj', 1)
-          assert s.count('2PArXSBfmrcOsGDhML1NY1RnmyMEcI+') == 1
-          s = s.replace('2PArXSBfmrcOsGDhML1NY1RnmyMEcI+', '2PArXSBfmrcOsGDiML1NY1RnmyMEcI+', 1)
-          import base64, gzip, hashlib
-          b = gzip.decompress(base64.b64decode(s))
-          assert hashlib.sha256(b).hexdigest() == '6baa7814d727c4ad8242305e80dd6892e880d73fc5b54242476b5a7dfbbfc018'
-          open('motion-mac.patch', 'wb').write(b)
-          print('PATCH FIXED AND VERIFIED, bytes=', len(b))
-          PYEOF
-
-      - name: Clone upstream, apply patch and add memory sync
-        run: |
-          set -euo pipefail
-          set -o pipefail
-          git clone https://github.com/Wow-CaiCai/Coda.git src 2>&1 | tee -a diag/patch_fix.log
-          git -C src checkout 1e8deb626ff2b2d270bd967a2a9e1c8f674b8c4c 2>&1 | tee -a diag/patch_fix.log
-          git -C src apply --check "$GITHUB_WORKSPACE/motion-mac.patch" 2>&1 | tee -a diag/patch_fix.log
-          git -C src apply --verbose "$GITHUB_WORKSPACE/motion-mac.patch" 2>&1 | tee -a diag/patch_fix.log
-          python3 - << 'PYEOF' 2>&1 | tee -a diag/patch_fix.log
-          p = "src/Sources/Coda/Core/Storage/SettingsManager.swift"
-          s = open(p).read()
-          old = '            defaults.set(0.35, forKey: "autoMix.minimumAnalysisConfidence")\n        }'
-          new = '            defaults.set(0.35, forKey: "autoMix.minimumAnalysisConfidence")\n            let prefs = AutoMixPreferences.shared\n            prefs.transitionBars = .four\n            prefs.skipsQuietOpening = true\n            prefs.minimumAnalysisConfidence = 0.35\n        }'
-          assert s.count(old) == 1
-          open(p, "w").write(s.replace(old, new, 1))
-          print("Added AutoMixPreferences memory sync OK")
-          PYEOF
-
-      - name: Swift build single-arch debug preflight
-        working-directory: src
-        run: |
-          set -o pipefail
-          swift build -c debug --product Coda 2>&1 | tee "$GITHUB_WORKSPACE/diag/compile-check.log"
-
-      - name: Publish compile-check status to artifacts-build branch
-        if: always()
-        run: |
-          set -euo pipefail
-          {
-            echo "run_id=${{ github.run_id }}"
-            echo "job_status=${{ job.status }}"
-            echo "updated_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          } > diag/status.txt
-          ls -lh diag >> diag/status.txt
-
-          BRANCH="artifacts-build"
-          WORK="/tmp/art-build"
-          rm -rf "$WORK"
-          AUTH_URL="https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
-          if git ls-remote --exit-code --heads "$AUTH_URL" "$BRANCH" >/dev/null 2>&1; then
-            git clone --depth 1 --branch "$BRANCH" "$AUTH_URL" "$WORK"
-          else
-            mkdir -p "$WORK"
-            git -C "$WORK" init
-            git -C "$WORK" checkout --orphan "$BRANCH"
-            git -C "$WORK" remote add origin "$AUTH_URL"
-          fi
-          find "$WORK" -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
-          cp -R diag/. "$WORK/"
           git -C "$WORK" config user.name "github-actions[bot]"
           git -C "$WORK" config user.email "github-actions[bot]@users.noreply.github.com"
           git -C "$WORK" add -A
