@@ -1,0 +1,67 @@
+name: Build Mac Motion Cover
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-mac-motion
+  cancel-in-progress: true
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check toolchain
+        run: |
+          if [ ! -d "$DEVELOPER_DIR" ]; then
+            DEVELOPER_DIR="$(xcode-select -p)"
+            echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          fi
+          xcodebuild -version
+          swift --version
+
+      - name: Prepare release entry
+        run: |
+          gh release view mac-motion --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create mac-motion --repo "$GITHUB_REPOSITORY" --latest \
+              --title "Coda Mac 动态封面预览" \
+              --notes "Mac 播放页大封面支持 Apple Music 动态封面。基于 Wow-CaiCai/Coda（AGPL-3.0）修改，改动补丁见仓库根目录 motion-mac.patch。"
+          gh release edit mac-motion --repo "$GITHUB_REPOSITORY" --latest
+
+      - name: Clone upstream Coda and apply patch
+        run: |
+          git clone https://github.com/Wow-CaiCai/Coda.git src
+          cd src
+          git checkout 1e8deb626ff2b2d270bd967a2a9e1c8f674b8c4c
+          git apply --verbose "$GITHUB_WORKSPACE/motion-mac.patch"
+
+      - name: Build macOS app (universal, ad-hoc signed)
+        working-directory: src
+        run: |
+          ARCHES="arm64 x86_64" Scripts/build-app.sh release 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+
+      - name: Package and upload app
+        if: success()
+        run: |
+          lipo -info src/.build/app/Coda.app/Contents/MacOS/Coda
+          ditto -c -k --keepParent src/.build/app/Coda.app Coda-mac-motion.zip
+          gh release upload mac-motion Coda-mac-motion.zip build.log --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Upload build log on failure
+        if: failure()
+        run: |
+          if [ -f build.log ]; then
+            gh release upload mac-motion build.log --repo "$GITHUB_REPOSITORY" --clobber
+          fi

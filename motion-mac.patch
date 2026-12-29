@@ -1,0 +1,264 @@
+diff --git a/Sources/Coda/Core/Storage/SettingsManager.swift b/Sources/Coda/Core/Storage/SettingsManager.swift
+index 64f67cc..3e7da07 100644
+--- a/Sources/Coda/Core/Storage/SettingsManager.swift
++++ b/Sources/Coda/Core/Storage/SettingsManager.swift
+@@ -460,11 +460,6 @@ final class SettingsManager: ObservableObject {
+         didSet { RunLog.setting("与其他应用同时播放", oldValue, mixWithOtherApps); UserDefaults.standard.set(mixWithOtherApps, forKey: Keys.mixWithOtherApps) }
+     }
+ 
+-    /// Match albums with Apple Music's motion artwork and fill the iPhone
+-    /// player's artwork page with it. Experimental, so off until chosen.
+-    @Published var motionCoverEnabled: Bool {
+-        didSet { RunLog.setting("动态封面", oldValue, motionCoverEnabled); UserDefaults.standard.set(motionCoverEnabled, forKey: Keys.motionCover) }
+-    }
+ 
+     /// Shake the device to flip between portrait and landscape, even with
+     /// the system orientation lock on.
+@@ -473,6 +468,12 @@ final class SettingsManager: ObservableObject {
+     }
+     #endif
+ 
++    /// Match albums with Apple Music's motion artwork. On iPhone it fills the
++    /// portrait artwork page; on Mac it fills the now-playing artwork slot.
++    @Published var motionCoverEnabled: Bool {
++        didSet { RunLog.setting("动态封面", oldValue, motionCoverEnabled); UserDefaults.standard.set(motionCoverEnabled, forKey: Keys.motionCover) }
++    }
++
+     /// Lock the desktop-lyrics capsule to the horizontal centre of the screen
+     /// instead of the free-drag position (#48).
+     @Published var desktopLyricsCentered: Bool {
+@@ -552,6 +553,8 @@ final class SettingsManager: ObservableObject {
+         mixWithOtherApps = defaults.bool(forKey: Keys.mixWithOtherApps)
+         motionCoverEnabled = defaults.bool(forKey: Keys.motionCover)
+         shakeToRotate = defaults.bool(forKey: Keys.shakeToRotate)
++        #else
++        motionCoverEnabled = defaults.object(forKey: Keys.motionCover) as? Bool ?? true
+         #endif
+         desktopLyricsCentered = defaults.object(forKey: Keys.desktopLyricsCentered) as? Bool ?? false
+         wideCoverFlowEnabled = defaults.object(forKey: Keys.wideCoverFlowEnabled) as? Bool ?? true
+ diff --git a/Sources/Coda/Features/Pages/SettingsView.swift b/Sources/Coda/Features/Pages/SettingsView.swift
+index 2255773..cf8a4ca 100644
+--- a/Sources/Coda/Features/Pages/SettingsView.swift
++++ b/Sources/Coda/Features/Pages/SettingsView.swift
+@@ -206,6 +206,11 @@ private struct GeneralSettingsPage: View {
+             } footer: {
+                 Text("在屏幕上悬浮显示当前歌词，可拖动调整位置")
+             }
++            Section {
++                Toggle("动态封面", isOn: $settings.motionCoverEnabled)
++            } footer: {
++                Text("在播放页大封面中播放 Apple Music 的动态封面（按歌名、歌手与专辑匹配，每张专辑约 10 MB，仅下载一次）。匹配不到时显示静态封面。")
++            }
+         }
+         .settingsPageTitle("外观")
+         #else
+ diff --git a/Sources/Coda/Features/Player/NowPlayingMotionCover.swift b/Sources/Coda/Features/Player/NowPlayingMotionCover.swift
+index d8da241..c2f7b9c 100644
+--- a/Sources/Coda/Features/Player/NowPlayingMotionCover.swift
++++ b/Sources/Coda/Features/Player/NowPlayingMotionCover.swift
+@@ -1,4 +1,3 @@
+-#if os(iOS)
+ import AVFoundation
+ import SwiftUI
+ 
+@@ -80,6 +79,7 @@ final class MotionCoverModel: ObservableObject {
+     }
+ }
+ 
++#if os(iOS)
+ /// Motion artwork across the top of the page, dissolving into its own colour
+ /// behind the song title and the controls.
+ struct NowPlayingMotionCover: View {
+@@ -177,3 +177,107 @@ final class LoopingVideoView: UIView {
+     }
+ }
+ #endif
++
++#if os(macOS)
++/// Square motion cover for the Mac now-playing artwork slot, clipped by the
++/// caller's PlayerArtworkFrame.
++struct DesktopMotionCover: View {
++    let cover: MotionCover
++    let playing: Bool
++    let onReady: () -> Void
++
++    var body: some View {
++        ZStack {
++            cover.base
++            LoopingVideo(url: cover.url, playing: playing, onReady: onReady)
++        }
++        .allowsHitTesting(false)
++        .accessibilityHidden(true)
++    }
++}
++
++private struct LoopingVideo: NSViewRepresentable {
++    let url: URL
++    let playing: Bool
++    let onReady: () -> Void
++
++    func makeNSView(context: Context) -> MacLoopingVideoView {
++        MacLoopingVideoView(url: url)
++    }
++
++    func updateNSView(_ view: MacLoopingVideoView, context: Context) {
++        view.onReady = onReady
++        view.playing = playing
++    }
++
++    static func dismantleNSView(_ view: MacLoopingVideoView, coordinator: ()) { view.stop() }
++}
++
++/// A silent looping video view for macOS using an explicit AVPlayerLayer
++/// sublayer so its frame always tracks the view's bounds.
++final class MacLoopingVideoView: NSView {
++    var onReady: () -> Void = {}
++    var playing = false { didSet { if playing != oldValue { apply() } } }
++
++    private let player = AVQueuePlayer()
++    private var looper: AVPlayerLooper?
++    private let playerLayer = AVPlayerLayer()
++    private var readiness: NSKeyValueObservation?
++    private var activation: NSObjectProtocol?
++    private var didNotifyReady = false
++
++    init(url: URL) {
++        super.init(frame: .zero)
++        wantsLayer = true
++        if layer == nil { layer = CALayer() }
++        player.isMuted = true
++        player.allowsExternalPlayback = false
++        player.preventsDisplaySleepDuringVideoPlayback = false
++        looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: url))
++        playerLayer.player = player
++        playerLayer.videoGravity = .resizeAspectFill
++        layer?.addSublayer(playerLayer)
++        readiness = playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] layer, _ in
++            guard layer.isReadyForDisplay else { return }
++            DispatchQueue.main.async { self?.notifyReady() }
++        }
++        activation = NotificationCenter.default.addObserver(
++            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
++            self?.apply()
++        }
++    }
++
++    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
++
++    deinit { if let activation { NotificationCenter.default.removeObserver(activation) } }
++
++    override func layout() {
++        super.layout()
++        CATransaction.begin()
++        CATransaction.setDisableActions(true)
++        playerLayer.frame = bounds
++        CATransaction.commit()
++    }
++
++    private func notifyReady() {
++        guard !didNotifyReady else { return }
++        didNotifyReady = true
++        onReady()
++    }
++
++    private func apply() { playing ? player.play() : player.pause() }
++
++    func stop() {
++        looper?.disableLooping()
++        looper = nil
++        player.pause()
++        player.removeAllItems()
++        readiness = nil
++        playerLayer.player = nil
++        if let activation {
++            NotificationCenter.default.removeObserver(activation)
++            self.activation = nil
++        }
++    }
++}
++#endif
+ diff --git a/Sources/Coda/Features/Player/NowPlayingView.swift b/Sources/Coda/Features/Player/NowPlayingView.swift
+index d43c2aa..cba2cc3 100644
+--- a/Sources/Coda/Features/Player/NowPlayingView.swift
++++ b/Sources/Coda/Features/Player/NowPlayingView.swift
+@@ -51,13 +51,13 @@ struct NowPlayingView: View {
+     #endif
+ 
+     @Environment(\.accessibilityReduceMotion) private var reducePlayerMotion
++    @StateObject private var motionCover = MotionCoverModel()
+     @ScaledMetric(relativeTo: .title3) private var iPadMetadataHeight: CGFloat = 56
+     #if os(iOS)
+     // Restore the last explicit lyric/artwork choice across presentations and launches.
+     @AppStorage("player.singleColumnLyricsVisible") private var showsSingleColumnLyrics = true
+     @State private var loadedArtwork = CachedImageState()
+     @State private var loadedArtworkColors: ArtworkColors = .fallback
+-    @StateObject private var motionCover = MotionCoverModel()
+     @State private var portraitLyricsEntrancePresented = true
+     @State private var portraitLyricsEntranceStartedAt: ContinuousClock.Instant?
+     @State private var portraitLyricsExitStartedAt: ContinuousClock.Instant?
+@@ -137,6 +137,7 @@ struct NowPlayingView: View {
+         .task(id: player.currentTrack?.id) {
+             await player.loadCurrentLyricsIfNeeded()
+         }
++        #endif
+         .task(id: MotionCoverRequest(trackID: player.currentTrack?.id, enabled: motionCoverEnabled,
+                                      presented: player.showNowPlaying)) {
+             // Browsing never triggers a lookup, and the cover stays in place
+@@ -144,7 +145,6 @@ struct NowPlayingView: View {
+             guard player.showNowPlaying else { return }
+             await motionCover.load(motionCoverEnabled ? player.currentTrack : nil)
+         }
+-        #endif
+         .onChange(of: player.currentTrack?.id) { _ in
+             if playlistTrack != nil { playlistTrack = player.currentTrack }
+             iPadComments = iPadPanel == .comments
+@@ -233,7 +233,6 @@ struct NowPlayingView: View {
+             #endif
+     }
+ 
+-    #if os(iOS)
+     private struct MotionCoverRequest: Equatable {
+         let trackID: Int?
+         let enabled: Bool
+@@ -241,9 +240,20 @@ struct NowPlayingView: View {
+     }
+ 
+     private var motionCoverEnabled: Bool {
+-        UIDevice.current.userInterfaceIdiom == .phone && settings.motionCoverEnabled && !reducePlayerMotion
++        #if os(iOS)
++        return UIDevice.current.userInterfaceIdiom == .phone && settings.motionCoverEnabled && !reducePlayerMotion
++        #else
++        return settings.motionCoverEnabled && !reducePlayerMotion
++        #endif
++    }
++
++    #if os(macOS)
++    private var showsDesktopMotionCover: Bool {
++        motionCoverEnabled && motionCover.isReady(for: player.currentTrack)
+     }
++    #endif
+ 
++    #if os(iOS)
+     /// The artwork page is filled by the motion cover. Until its first frame
+     /// is ready the still cover stays.
+     private func showsMotionCover(size: CGSize) -> Bool {
+@@ -1325,6 +1335,19 @@ struct NowPlayingView: View {
+                     .aspectRatio(contentMode: .fill)
+                     .transition(.opacity)
+             }
++            #if os(macOS)
++            if let cover = motionCover.cover {
++                // Mounted and playing behind the still cover, so the first
++                // ready frame cross-fades in without a flash.
++                DesktopMotionCover(cover: cover, playing: player.isPlaying && player.showNowPlaying,
++                                   onReady: { motionCover.markReady(cover) })
++                    .frame(width: size, height: size)
++                    .opacity(showsDesktopMotionCover ? 1 : 0)
++                    .animation(.easeInOut(duration: 0.45), value: showsDesktopMotionCover)
++                    .id(cover.url)
++                    .transition(.opacity)
++            }
++            #endif
+         }
+         .modifier(PlayerArtworkFrame(size: size, style: .detail, cornerRadius: cornerRadius))
+         .shadow(color: .black.opacity(0.45), radius: 36, y: 18)
