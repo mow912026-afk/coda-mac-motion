@@ -1,0 +1,39 @@
+[fixture] pcm samples=176400, mel shape=(401, 128), min=1.0151, max=7.9576, mean=4.4702
+[fixture] meta: {'sampleRate': 22050, 'samples': 176400, 'frames': 401, 'melBins': 128, 'melMin': 1.0151455402374268, 'melMax': 7.9576416015625, 'melMean': 4.470156192779541}
+
+========== Converting small0 -> BeatThisSmall0 ==========
+[small0] wrapper out shapes: torch.Size([1, 1500]), torch.Size([1, 1500])
+/Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/site-packages/beat_this/model/beat_tracker.py:291: TracerWarning: Using len to get tensor shape might cause the trace to be incorrect. Recommended usage would be tensor.shape[0]. Passing a tensor of different shape might lead to errors or silently give incorrect results.
+  b = len(x)
+/Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/site-packages/beat_this/model/roformer.py:117: TracerWarning: Iterating over a tensor might cause the trace to be incorrect. Passing a tensor of different shape won't change the number of iterations executed (and might lead to errors or silently give incorrect results).
+  q, k, v = rearrange(
+/Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/site-packages/rotary_embedding_torch/rotary_embedding_torch.py:334: TracerWarning: Converting a tensor to a Python boolean might cause the trace to be incorrect. We can't record the data flow of Python values, so this value will be treated as a constant in the future. This means that the trace might not generalize to other inputs!
+  if (
+/Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/site-packages/rotary_embedding_torch/rotary_embedding_torch.py:337: TracerWarning: Converting a tensor to a Python boolean might cause the trace to be incorrect. We can't record the data flow of Python values, so this value will be treated as a constant in the future. This means that the trace might not generalize to other inputs!
+  (offset + seq_len) <= self.cached_freqs_seq_len
+/Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/site-packages/rotary_embedding_torch/rotary_embedding_torch.py:63: TracerWarning: Converting a tensor to a Python boolean might cause the trace to be incorrect. We can't record the data flow of Python values, so this value will be treated as a constant in the future. This means that the trace might not generalize to other inputs!
+  assert rot_dim <= t.shape[-1], f'feature dimension {t.shape[-1]} is not of sufficient size to rotate in all the positions {rot_dim}'
+/Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/site-packages/beat_this/model/beat_tracker.py:318: TracerWarning: Iterating over a tensor might cause the trace to be incorrect. Passing a tensor of different shape won't change the number of iterations executed (and might lead to errors or silently give incorrect results).
+  beat, downbeat = rearrange(beat_downbeat, "b t c -> c b t", c=2)
+[small0] traced ok in 8.6s
+Model is not in eval mode. Consider calling '.eval()' on your model prior to conversion
+Tuple detected at graph output. This will be flattened in the converted model.
+Converting PyTorch Frontend ==> MIL Ops:   0%|          | 0/3040 [00:00<?, ? ops/s]Converting PyTorch Frontend ==> MIL Ops:  22%|██▏       | 683/3040 [00:00<00:00, 6824.62 ops/s]Converting PyTorch Frontend ==> MIL Ops:  50%|████▉     | 1515/3040 [00:00<00:00, 7702.02 ops/s]Converting PyTorch Frontend ==> MIL Ops:  75%|███████▌  | 2286/3040 [00:00<00:00, 5658.99 ops/s]Converting PyTorch Frontend ==> MIL Ops: 100%|█████████▉| 3038/3040 [00:00<00:00, 6429.66 ops/s]
+Running MIL frontend_pytorch pipeline:   0%|          | 0/5 [00:00<?, ? passes/s]Running MIL frontend_pytorch pipeline: 100%|██████████| 5/5 [00:00<00:00, 66.49 passes/s]
+Running MIL default pipeline:   0%|          | 0/89 [00:00<?, ? passes/s]Running MIL default pipeline:   9%|▉         | 8/89 [00:00<00:01, 73.85 passes/s]Running MIL default pipeline:  19%|█▉        | 17/89 [00:00<00:00, 80.10 passes/s]Running MIL default pipeline:  29%|██▉       | 26/89 [00:00<00:00, 83.14 passes/s]Running MIL default pipeline:  39%|███▉      | 35/89 [00:00<00:00, 70.73 passes/s]Running MIL default pipeline:  48%|████▊     | 43/89 [00:00<00:00, 71.60 passes/s]Running MIL default pipeline:  58%|█████▊    | 52/89 [00:00<00:00, 76.06 passes/s]Running MIL default pipeline:  67%|██████▋   | 60/89 [00:01<00:01, 28.00 passes/s]Running MIL default pipeline:  74%|███████▍  | 66/89 [00:01<00:00, 28.39 passes/s]Running MIL default pipeline:  87%|████████▋ | 77/89 [00:01<00:00, 39.86 passes/s]Running MIL default pipeline:  97%|█████████▋| 86/89 [00:01<00:00, 44.49 passes/s]Running MIL default pipeline: 100%|██████████| 89/89 [00:01<00:00, 47.43 passes/s]
+Running MIL backend_mlprogram pipeline:   0%|          | 0/12 [00:00<?, ? passes/s]Running MIL backend_mlprogram pipeline:  92%|█████████▏| 11/12 [00:00<00:00, 108.31 passes/s]Running MIL backend_mlprogram pipeline: 100%|██████████| 12/12 [00:00<00:00, 109.26 passes/s]
+[small0] saved mlpackage: build/BeatThisSmall0.mlpackage (13.4s)
+[small0] coremlcompiler rc=0
+/Users/runner/work/coda-mac-motion/coda-mac-motion/build/compiled_small0/BeatThisSmall0.mlmodelc/coremldata.bin
+
+
+Traceback (most recent call last):
+  File "/Users/runner/work/coda-mac-motion/coda-mac-motion/tools/convert_beat_this.py", line 257, in <module>
+    convert_one("small0", "weights/small0.ckpt", "BeatThisSmall0")
+  File "/Users/runner/work/coda-mac-motion/coda-mac-motion/tools/convert_beat_this.py", line 233, in convert_one
+    bt_pt, db_pt = postp(prob_to_logit(bp_pt), prob_to_logit(dp_pt))
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/site-packages/beat_this/model/postprocessor.py", line 60, in __call__
+    padding_mask = torch.ones_like(beat, dtype=torch.bool)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: ones_like(): argument 'input' (position 1) must be Tensor, not numpy.ndarray
