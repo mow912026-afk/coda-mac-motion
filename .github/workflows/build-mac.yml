@@ -10,25 +10,29 @@ permissions:
 
 concurrency:
   group: build-mac-motion
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
-  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check toolchain
+      - name: Select Xcode 26 toolchain
         run: |
-          if [ ! -d "$DEVELOPER_DIR" ]; then
-            DEVELOPER_DIR="$(xcode-select -p)"
-            echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          XCODE_APP="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$XCODE_APP" ]; then
+            echo "No Xcode 26 found" >&2
+            ls -d /Applications/Xcode*.app || true
+            exit 1
           fi
+          echo "DEVELOPER_DIR=$XCODE_APP/Contents/Developer" >> "$GITHUB_ENV"
+          export DEVELOPER_DIR="$XCODE_APP/Contents/Developer"
+          echo "Using $DEVELOPER_DIR"
           xcodebuild -version
           swift --version
 
@@ -37,7 +41,7 @@ jobs:
           gh release view mac-motion --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create mac-motion --repo "$GITHUB_REPOSITORY" --latest \
               --title "Coda Mac 动态封面预览" \
-              --notes "Mac 播放页大封面支持 Apple Music 动态封面。基于 Wow-CaiCai/Coda（AGPL-3.0）修改，改动补丁见仓库根目录 motion-mac.patch。"
+              --notes "Mac 播放页大封面支持 Apple Music 动态封面。基于 Wow-CaiCai/Coda（AGPL-3.0）修改，改动补丁见仓库根目录 motion-mac.patch.b64。"
           gh release edit mac-motion --repo "$GITHUB_REPOSITORY" --latest
 
       - name: Clone upstream Coda and apply patch
@@ -45,7 +49,8 @@ jobs:
           git clone https://github.com/Wow-CaiCai/Coda.git src
           cd src
           git checkout 1e8deb626ff2b2d270bd967a2a9e1c8f674b8c4c
-          git apply --verbose "$GITHUB_WORKSPACE/motion-mac.patch"
+          python3 -c "import base64; open('motion-mac.patch','wb').write(base64.b64decode(open('$GITHUB_WORKSPACE/motion-mac.patch.b64','rb').read()))"
+          git apply --verbose motion-mac.patch
 
       - name: Build macOS app (universal, ad-hoc signed)
         working-directory: src
