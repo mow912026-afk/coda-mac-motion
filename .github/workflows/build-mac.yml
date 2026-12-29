@@ -41,29 +41,15 @@ jobs:
           gh release view mac-motion --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create mac-motion --repo "$GITHUB_REPOSITORY" --latest \
               --title "Coda Mac 动态封面预览" \
-              --notes "Mac 播放页大封面支持 Apple Music 动态封面。基于 Wow-CaiCai/Coda（AGPL-3.0）修改，改动补丁见仓库根目录。"
+              --notes "Mac 播放页大封面按 Apple Music → 网易云 → QQ 音乐顺序匹配动态封面。基于 Wow-CaiCai/Coda（AGPL-3.0）修改。"
           gh release edit mac-motion --repo "$GITHUB_REPOSITORY" --latest
 
       - name: Clone upstream Coda and apply patch
         run: |
           git clone https://github.com/Wow-CaiCai/Coda.git src
-          cd src
-          git checkout 1e8deb626ff2b2d270bd967a2a9e1c8f674b8c4c
-          python3 -c "import base64; open('motion-mac.patch','wb').write(base64.b64decode(open('$GITHUB_WORKSPACE/motion-mac.patch.b64','rb').read()))"
-          git apply --verbose motion-mac.patch
-          python3 - << 'PYEOF'
-          from pathlib import Path
-          p = Path("Sources/Coda/Core/Storage/SettingsManager.swift")
-          t = p.read_text()
-          a = '        static let motionCover = "settings.motionCover"\n'
-          assert t.count(a) == 1
-          t = t.replace(a, "")
-          anchor = '        static let shakeToRotate = "settings.shakeToRotate"\n        #endif\n'
-          assert t.count(anchor) == 1
-          t = t.replace(anchor, anchor + a)
-          p.write_text(t)
-          print("Moved Keys.motionCover outside #if os(iOS)")
-          PYEOF
+          git -C src checkout 1e8deb626ff2b2d270bd967a2a9e1c8f674b8c4c
+          python3 "$GITHUB_WORKSPACE/unpack_patch.py"
+          git -C src apply --verbose "$GITHUB_WORKSPACE/motion-mac.patch"
 
       - name: Build macOS app (universal, ad-hoc signed)
         working-directory: src
@@ -74,6 +60,14 @@ jobs:
         if: success()
         run: |
           lipo -info src/.build/app/Coda.app/Contents/MacOS/Coda
+          if ! gh release view mac-motion --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qx 'Coda-mac-motion-v1.zip'; then
+            BKDIR="$(mktemp -d)"
+            if gh release download mac-motion --repo "$GITHUB_REPOSITORY" --pattern 'Coda-mac-motion.zip' --dir "$BKDIR"; then
+              cp "$BKDIR/Coda-mac-motion.zip" Coda-mac-motion-v1.zip
+              gh release upload mac-motion Coda-mac-motion-v1.zip --repo "$GITHUB_REPOSITORY"
+              rm -rf "$BKDIR"
+            fi
+          fi
           ditto -c -k --keepParent src/.build/app/Coda.app Coda-mac-motion.zip
           gh release upload mac-motion Coda-mac-motion.zip build.log --repo "$GITHUB_REPOSITORY" --clobber
 
