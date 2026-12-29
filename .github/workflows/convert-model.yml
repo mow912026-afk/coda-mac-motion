@@ -13,8 +13,11 @@ env:
 
 jobs:
   convert:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 25
+    concurrency:
+      group: convert-model-only
+      cancel-in-progress: true
 
     steps:
       - uses: actions/checkout@v4
@@ -23,14 +26,21 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Verify pinned Xcode 26.3 coremlcompiler
+      - name: Select Xcode toolchain with coremlcompiler
         run: |
-          export DEVELOPER_DIR="/Applications/Xcode_26.3.app/Contents/Developer"
-          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          if [ -d /Applications/Xcode_26.3.app ]; then
+            XCODE_APP="/Applications/Xcode_26.3.app"
+          else
+            XCODE_APP="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)"
+          fi
+          if [ -n "$XCODE_APP" ]; then
+            echo "DEVELOPER_DIR=$XCODE_APP/Contents/Developer" >> "$GITHUB_ENV"
+            export DEVELOPER_DIR="$XCODE_APP/Contents/Developer"
+          fi
           xcodebuild -version
           xcrun -f coremlcompiler
 
-      - name: Install Python dependencies from official PyPI (arm64)
+      - name: Install Python dependencies from official PyPI (Intel)
         run: |
           set -o pipefail
           python3 -m pip install -i https://pypi.org/simple "numpy==1.26.4" "torch==2.2.2" "torchaudio==2.2.2" "coremltools==8.3.0" einops rotary-embedding-torch soxr soundfile scipy 2>&1 | tee pip-install.log
