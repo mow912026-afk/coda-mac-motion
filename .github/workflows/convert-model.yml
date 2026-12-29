@@ -1,0 +1,61 @@
+name: Convert Beat This CoreML
+
+on:
+  push:
+    branches: [convert-beat-model]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  convert:
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Select Xcode toolchain and check coremlcompiler
+        run: |
+          XCODE_APP="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)"
+          if [ -n "$XCODE_APP" ]; then
+            echo "DEVELOPER_DIR=$XCODE_APP/Contents/Developer" >> "$GITHUB_ENV"
+          fi
+          xcodebuild -version || true
+          xcrun -f coremlcompiler
+
+      - name: Install Python dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install "torch==2.5.1" "torchaudio==2.5.1" "coremltools==8.3.0" "numpy<2.0" einops rotary-embedding-torch soxr soundfile scipy
+          python3 -m pip install --no-deps "beat-this==1.1.0"
+
+      - name: Download checkpoints, convert and verify
+        run: |
+          set -o pipefail
+          mkdir -p weights
+          curl -L --fail --retry 3 -o weights/small0.ckpt https://cloud.cp.jku.at/public.php/dav/files/7ik4RrBKTS273gp/small0.ckpt
+          curl -L --fail --retry 3 -o weights/final0.ckpt https://cloud.cp.jku.at/public.php/dav/files/7ik4RrBKTS273gp/final0.ckpt
+          python3 -u tools/convert_beat_this.py 2>&1 | tee convert-beat.log
+
+      - name: Upload model archives and verification log
+        if: always()
+        run: |
+          ls -la *.zip convert-beat.log 2>/dev/null || true
+          gh release view mac-motion --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create mac-motion --repo "$GITHUB_REPOSITORY" \
+              --title "Coda Mac 动态封面预览" \
+              --notes "Coda Mac release assets."
+          if ls *.zip >/dev/null 2>&1; then
+            gh release upload mac-motion *.zip --repo "$GITHUB_REPOSITORY" --clobber
+          fi
+          if [ -f convert-beat.log ]; then
+            gh release upload mac-motion convert-beat.log --repo "$GITHUB_REPOSITORY" --clobber
+          fi
