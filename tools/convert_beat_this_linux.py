@@ -97,7 +97,6 @@ def export_fixture(out_dir="fixture"):
     with open(os.path.join(out_dir, "fixture_meta.json"), "w") as f:
         json.dump(meta, f, indent=2)
 
-    # Single-chunk reference input (1500 x 128) from 120 BPM synthetic music
     music = make_music_signal(75, sr)
     with torch.inference_mode():
         mmel = spect_op(torch.from_numpy(music)).detach().cpu().numpy().astype(np.float32)
@@ -106,11 +105,10 @@ def export_fixture(out_dir="fixture"):
     avail = min(1500, max(0, mmel.shape[0] - start_frame))
     chunk_mel[:avail] = mmel[start_frame:start_frame + avail]
     chunk_mel.tofile(os.path.join(out_dir, "model_chunk_input_f32le.bin"))
-    return chunk_mel, spect_op, music
+    return chunk_mel
 
 
 def zip_dir_contents_of_mlpackage(mlpackage_path, zip_out):
-    # zip contains top-level directory named <out_name>.mlpackage/...
     folder_name = os.path.basename(mlpackage_path.rstrip("/"))
     with zipfile.ZipFile(zip_out, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
         for root, dirs, files in os.walk(mlpackage_path):
@@ -135,7 +133,6 @@ def convert_one(tag, ckpt_path, out_name, chunk_mel, fixture_dir):
     dp_pt = dp_pt[0].cpu().numpy().astype(np.float32).reshape(-1)
     print(f"[{tag}] PT chunk out shapes: {bp_pt.shape}, {dp_pt.shape}", flush=True)
     assert bp_pt.shape[0] == 1500 and dp_pt.shape[0] == 1500
-    # Explicitly named per tag to avoid name clash
     bp_pt.tofile(os.path.join(fixture_dir, f"ref_{tag}_beat_f32le.bin"))
     dp_pt.tofile(os.path.join(fixture_dir, f"ref_{tag}_down_f32le.bin"))
 
@@ -149,37 +146,19 @@ def convert_one(tag, ckpt_path, out_name, chunk_mel, fixture_dir):
     if os.path.exists(mlpackage):
         shutil.rmtree(mlpackage)
 
-    # Linux has no CoreML framework for model validation during convert; disable validation safely
-    try:
-        ct_model = ct.convert(
-            traced,
-            source="pytorch",
-            convert_to="mlprogram",
-            minimum_deployment_target=ct.target.iOS18,
-            compute_precision=ct.precision.FLOAT16,
-            compute_units="cpu_only",
-            inputs=[ct.TensorType(name="spectrogram", shape=(1, 1500, 128), dtype=np.float32)],
-            outputs=[
-                ct.TensorType(name="beat_prob", dtype=np.float32),
-                ct.TensorType(name="downbeat_prob", dtype=np.float32),
-            ],
-            skip_model_load=True,
-        )
-    except TypeError as e:
-        print(f"[{tag}] skip_model_load kw not accepted ({e}), retrying without it", flush=True)
-        ct_model = ct.convert(
-            traced,
-            source="pytorch",
-            convert_to="mlprogram",
-            minimum_deployment_target=ct.target.iOS18,
-            compute_precision=ct.precision.FLOAT16,
-            compute_units="cpu_only",
-            inputs=[ct.TensorType(name="spectrogram", shape=(1, 1500, 128), dtype=np.float32)],
-            outputs=[
-                ct.TensorType(name="beat_prob", dtype=np.float32),
-                ct.TensorType(name="downbeat_prob", dtype=np.float32),
-            ],
-        )
+    ct_model = ct.convert(
+        traced,
+        source="pytorch",
+        convert_to="mlprogram",
+        minimum_deployment_target=ct.target.iOS18,
+        compute_precision=ct.precision.FLOAT16,
+        inputs=[ct.TensorType(name="spectrogram", shape=(1, 1500, 128), dtype=np.float32)],
+        outputs=[
+            ct.TensorType(name="beat_prob", dtype=np.float32),
+            ct.TensorType(name="downbeat_prob", dtype=np.float32),
+        ],
+        skip_model_load=True,
+    )
     ct_model.save(mlpackage)
     print(f"[{tag}] saved mlpackage {mlpackage} ({time.time() - t0:.1f}s total)", flush=True)
     assert os.path.isfile(os.path.join(mlpackage, "Manifest.json")), "mlpackage missing Manifest.json"
@@ -190,7 +169,7 @@ def convert_one(tag, ckpt_path, out_name, chunk_mel, fixture_dir):
 
 if __name__ == "__main__":
     t_start = time.time()
-    chunk_mel, spect_op, music = export_fixture("fixture")
+    chunk_mel = export_fixture("fixture")
     convert_one("small0", "weights/small0.ckpt", "BeatThisSmall0", chunk_mel, "fixture")
     convert_one("final0", "weights/final0.ckpt", "BeatThisFinal0", chunk_mel, "fixture")
     print(f"\nALL LINUX CONVERSIONS FINISHED in {time.time() - t_start:.1f}s", flush=True)
