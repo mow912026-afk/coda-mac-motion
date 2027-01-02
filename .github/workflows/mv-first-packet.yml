@@ -10,6 +10,7 @@ permissions:
 
 env:
   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
 
 jobs:
@@ -19,4 +20,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build Mac MV first packet
-        run: bash ci-build-mv.sh
+        run: bash ci-run-mv.sh
