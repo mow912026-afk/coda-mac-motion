@@ -1,0 +1,22 @@
+name: Build Mac MV First Packet
+
+on:
+  push:
+    branches: [mv-first-packet]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+
+jobs:
+  build-mv:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Mac MV first packet
+        run: bash ci-build-mv.sh
