@@ -7,4 +7,7 @@ export GITHUB_RUN_ID="${GITHUB_RUN_ID:-0}"
 
 perl -0pi -e 's/\$\{\{\s*secrets\.GITHUB_TOKEN\s*\}\}/$ENV{GITHUB_TOKEN}/g; s/\$\{\{\s*github\.repository\s*\}\}/$ENV{GITHUB_REPOSITORY}/g; s/\$\{\{\s*github\.run_id\s*\}\}/$ENV{GITHUB_RUN_ID}/g' ci-build-mv.sh
 
+# git -C src changes the patch lookup directory, so patches live one level up.
+perl -0pi -e 's/git -C src apply --check motion-mac\.patch/git -C src apply --check ..\/motion-mac.patch/g; s/git -C src apply motion-mac\.patch/git -C src apply ..\/motion-mac.patch/g; s/git -C src apply --check coda-mv-first-packet\.patch/git -C src apply --check ..\/coda-mv-first-packet.patch/g; s/git -C src apply coda-mv-first-packet\.patch/git -C src apply ..\/coda-mv-first-packet.patch/g' ci-build-mv.sh
+
 bash ci-build-mv.sh
