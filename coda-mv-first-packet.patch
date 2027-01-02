@@ -1,0 +1,435 @@
+diff --git a/Sources/Coda/Core/MotionCover/DesktopMVResolver.swift b/Sources/Coda/Core/MotionCover/DesktopMVResolver.swift
+new file mode 100644
+index 0000000..4cb6313
+--- /dev/null
++++ b/Sources/Coda/Core/MotionCover/DesktopMVResolver.swift
+@@ -0,0 +1,198 @@
++#if os(macOS)
++import Foundation
++
++/// Minimal Mac MV availability state. The first pass only resolves NetEase
++/// Music's official MV stream; QQ and source switching stay in a later packet.
++@MainActor
++final class DesktopMVModel: ObservableObject {
++    @Published private(set) var videoURL: URL?
++    @Published private(set) var isVisible = false
++
++    private var identity: String?
++    private var generation = 0
++
++    func load(_ track: Track?) async {
++        generation += 1
++        let currentGeneration = generation
++
++        guard let track else {
++            reset()
++            return
++        }
++
++        let nextIdentity = DesktopMotionResolver.identity(for: track)
++        if nextIdentity != identity {
++            identity = nextIdentity
++            videoURL = nil
++            isVisible = false
++        }
++
++        // A track change is the only normal reload trigger. The task is
++        // cancelled by SwiftUI when the identity changes.
++        guard videoURL == nil else { return }
++
++        let url = await DesktopMVResolver.shared.videoURL(for: track)
++        guard currentGeneration == generation, identity == nextIdentity else { return }
++        videoURL = url
++    }
++
++    func show() {
++        guard videoURL != nil else { return }
++        isVisible = true
++    }
++
++    func hide() {
++        isVisible = false
++    }
++
++    func toggle() {
++        guard videoURL != nil else { return }
++        isVisible.toggle()
++    }
++
++    func handlePlaybackFailure() {
++        isVisible = false
++        videoURL = nil
++    }
++
++    private func reset() {
++        identity = nil
++        videoURL = nil
++        isVisible = false
++    }
++}
++
++actor DesktopMVResolver {
++    static let shared = DesktopMVResolver()
++
++    private let session: URLSession
++    private var cache: [Int: URL?] = [:]
++
++    init() {
++        let configuration = URLSessionConfiguration.ephemeral
++        configuration.timeoutIntervalForRequest = 12
++        configuration.timeoutIntervalForResource = 30
++        configuration.httpShouldSetCookies = false
++        configuration.httpCookieAcceptPolicy = .never
++        configuration.httpAdditionalHeaders = ["User-Agent": DesktopHTTP.desktopUA]
++        session = URLSession(configuration: configuration)
++    }
++
++    func videoURL(for track: Track) async -> URL? {
++        guard track.provider == .netease, track.id > 0 else { return nil }
++        if let cached = cache[track.id] { return cached }
++
++        let url = try? await fetchVideoURL(songID: track.id)
++        cache[track.id] = url
++        return url
++    }
++
++    private func fetchVideoURL(songID: Int) async throws -> URL? {
++        let mvid = try await fetchMVID(songID: songID)
++        guard mvid > 0 else { return nil }
++        return try await fetchMVURL(mvid: mvid)
++    }
++
++    private func fetchMVID(songID: Int) async throws -> Int {
++        var components = URLComponents(string: "https://music.163.com/api/song/detail")!
++        components.queryItems = [URLQueryItem(name: "ids", value: "[\(songID)]")]
++        let json = try await getJSON(components.url!)
++
++        guard (json["code"] as? NSNumber)?.intValue == 200,
++              let songs = json["songs"] as? [[String: Any]],
++              let song = songs.first else {
++            return 0
++        }
++
++        return intValue(song["mvid"]) ?? intValue(song["mv"]) ?? 0
++    }
++
++    private func fetchMVURL(mvid: Int) async throws -> URL? {
++        var components = URLComponents(string: "https://music.163.com/api/mv/detail")!
++        components.queryItems = [
++            URLQueryItem(name: "id", value: "\(mvid)"),
++            URLQueryItem(name: "type", value: "1"),
++        ]
++        let json = try await getJSON(components.url!)
++
++        guard (json["code"] as? NSNumber)?.intValue == 200,
++              let data = json["data"] as? [String: Any],
++              let brs = data["brs"] else {
++            return nil
++        }
++
++        var candidates: [(quality: Int, url: URL)] = []
++
++        if let dictionary = brs as? [String: Any] {
++            for (quality, value) in dictionary {
++                guard let url = streamURL(from: value) else { continue }
++                candidates.append((intValue(quality) ?? 0, url))
++            }
++        } else if let array = brs as? [[String: Any]] {
++            for item in array {
++                guard let url = streamURL(from: item) else { continue }
++                candidates.append((intValue(item["br"]) ?? 0, url))
++            }
++        }
++
++        return candidates
++            .sorted { $0.quality > $1.quality }
++            .first?.url
++    }
++
++    private func getJSON(_ url: URL) async throws -> [String: Any] {
++        var request = URLRequest(url: url)
++        request.timeoutInterval = 12
++        request.setValue(DesktopHTTP.desktopUA, forHTTPHeaderField: "User-Agent")
++        request.setValue(DesktopHTTP.neteaseReferer, forHTTPHeaderField: "Referer")
++
++        let (data, response) = try await session.data(for: request)
++        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
++            throw DesktopMVError.badResponse
++        }
++        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
++            throw DesktopMVError.badPayload
++        }
++        return json
++    }
++
++    private func streamURL(from value: Any?) -> URL? {
++        let raw: String?
++        if let text = value as? String {
++            raw = text
++        } else if let dictionary = value as? [String: Any] {
++            raw = dictionary["url"] as? String
++        } else {
++            raw = nil
++        }
++
++        guard var text = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
++            return nil
++        }
++
++        if text.hasPrefix("http://") {
++            text = "https://" + text.dropFirst("http://".count)
++        }
++
++        guard let url = URL(string: text),
++              let host = url.host?.lowercased(),
++              host == "music.163.com"
++                || host.hasSuffix(".music.163.com")
++                || host.hasSuffix(".126.net") else {
++            return nil
++        }
++        return url
++    }
++
++    private func intValue(_ value: Any?) -> Int? {
++        if let number = value as? NSNumber { return number.intValue }
++        if let text = value as? String { return Int(text) }
++        return nil
++    }
++}
++
++private enum DesktopMVError: Error {
++    case badResponse
++    case badPayload
++}
++#endif
+diff --git a/Sources/Coda/Core/MotionCover/DesktopMotionSources.swift b/Sources/Coda/Core/MotionCover/DesktopMotionSources.swift
+index 1140cfa..49f7320 100644
+--- a/Sources/Coda/Core/MotionCover/DesktopMotionSources.swift
++++ b/Sources/Coda/Core/MotionCover/DesktopMotionSources.swift
+@@ -717,7 +717,7 @@ struct QQCoverClient: Sendable {
+ 
+ // MARK: - Small network/parsing helpers
+ 
+-private enum DesktopHTTP {
++enum DesktopHTTP {
+     static let desktopUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+     static let neteaseReferer = "https://music.163.com/"
+ 
+diff --git a/Sources/Coda/Features/Player/NowPlayingMotionCover.swift b/Sources/Coda/Features/Player/NowPlayingMotionCover.swift
+index 585a262..78e7f01 100644
+--- a/Sources/Coda/Features/Player/NowPlayingMotionCover.swift
++++ b/Sources/Coda/Features/Player/NowPlayingMotionCover.swift
+@@ -241,33 +241,55 @@ struct DesktopMotionCover: View {
+ private struct LoopingVideo: NSViewRepresentable {
+     let url: URL
+     let playing: Bool
++    var gravity: AVLayerVideoGravity = .resizeAspectFill
+     let onReady: () -> Void
++    var onFailure: () -> Void = {}
+ 
+     func makeNSView(context: Context) -> MacLoopingVideoView {
+-        MacLoopingVideoView(url: url)
++        MacLoopingVideoView(url: url, gravity: gravity)
+     }
+ 
+     func updateNSView(_ view: MacLoopingVideoView, context: Context) {
+         view.onReady = onReady
++        view.onFailure = onFailure
+         view.playing = playing
+     }
+ 
+     static func dismantleNSView(_ view: MacLoopingVideoView, coordinator: ()) { view.stop() }
+ }
+ 
++/// 16:9 MV card inside the square artwork slot. Unlike motion covers it keeps
++/// the whole frame visible instead of cropping to fill the square.
++struct DesktopMVVideoLayer: View {
++    let url: URL
++    let playing: Bool
++    let onReady: () -> Void
++    let onFailure: () -> Void
++
++    var body: some View {
++        LoopingVideo(url: url,
++                     playing: playing,
++                     gravity: .resizeAspect,
++                     onReady: onReady,
++                     onFailure: onFailure)
++    }
++}
++
+ /// A silent looping video view for macOS using an explicit AVPlayerLayer
+ /// sublayer so its frame always tracks the view's bounds.
+ final class MacLoopingVideoView: NSView {
+     var onReady: () -> Void = {}
++    var onFailure: () -> Void = {}
+     var playing = false { didSet { if playing != oldValue { apply() } } }
+ 
+     private let player = AVQueuePlayer()
+     private var looper: AVPlayerLooper?
+     private let playerLayer = AVPlayerLayer()
+     private var readiness: NSKeyValueObservation?
++    private var statusObservation: NSKeyValueObservation?
+     private var activation: NSObjectProtocol?
+ 
+-    init(url: URL) {
++    init(url: URL, gravity: AVLayerVideoGravity) {
+         super.init(frame: .zero)
+         wantsLayer = true
+         if layer == nil { layer = CALayer() }
+@@ -276,12 +298,16 @@ final class MacLoopingVideoView: NSView {
+         player.preventsDisplaySleepDuringVideoPlayback = false
+         looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: url))
+         playerLayer.player = player
+-        playerLayer.videoGravity = .resizeAspectFill
++        playerLayer.videoGravity = gravity
+         layer?.addSublayer(playerLayer)
+         readiness = playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] layer, _ in
+             guard layer.isReadyForDisplay else { return }
+             DispatchQueue.main.async { self?.onReady() }
+         }
++        statusObservation = player.observe(\.status, options: [.new]) { [weak self] player, _ in
++            guard player.status == .failed else { return }
++            DispatchQueue.main.async { self?.onFailure() }
++        }
+         activation = NotificationCenter.default.addObserver(
+             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+             self?.apply()
+@@ -308,6 +334,7 @@ final class MacLoopingVideoView: NSView {
+         player.pause()
+         player.removeAllItems()
+         readiness = nil
++        statusObservation = nil
+         playerLayer.player = nil
+         if let activation {
+             NotificationCenter.default.removeObserver(activation)
+diff --git a/Sources/Coda/Features/Player/NowPlayingView.swift b/Sources/Coda/Features/Player/NowPlayingView.swift
+index bd4f392..c0ba86e 100644
+--- a/Sources/Coda/Features/Player/NowPlayingView.swift
++++ b/Sources/Coda/Features/Player/NowPlayingView.swift
+@@ -52,6 +52,9 @@ struct NowPlayingView: View {
+ 
+     @Environment(\.accessibilityReduceMotion) private var reducePlayerMotion
+     @StateObject private var motionCover = MotionCoverModel()
++    #if os(macOS)
++    @StateObject private var mvModel = DesktopMVModel()
++    #endif
+     @ScaledMetric(relativeTo: .title3) private var iPadMetadataHeight: CGFloat = 56
+     #if os(iOS)
+     // Restore the last explicit lyric/artwork choice across presentations and launches.
+@@ -152,6 +155,15 @@ struct NowPlayingView: View {
+             await motionCover.load(motionCoverEnabled ? player.currentTrack : nil)
+             #endif
+         }
++        #if os(macOS)
++        .task(id: mvLoadKey) {
++            guard player.showNowPlaying else {
++                mvModel.hide()
++                return
++            }
++            await mvModel.load(player.currentTrack)
++        }
++        #endif
+         .onChange(of: player.currentTrack?.id) { _ in
+             if playlistTrack != nil { playlistTrack = player.currentTrack }
+             iPadComments = iPadPanel == .comments
+@@ -263,6 +275,13 @@ struct NowPlayingView: View {
+         #endif
+     }
+ 
++    #if os(macOS)
++    private var mvLoadKey: String {
++        let identity = player.currentTrack.map { DesktopMotionResolver.identity(for: $0) } ?? "none"
++        return "\(player.showNowPlaying)-\(identity)"
++    }
++    #endif
++
+     #if os(macOS)
+     private var showsDesktopMotionCover: Bool {
+         motionCoverEnabled && motionCover.isReady(for: player.currentTrack)
+@@ -1294,6 +1313,21 @@ struct NowPlayingView: View {
+             tappableArtwork(size: size, cornerRadius: cornerRadius)
+             #endif
+         }
++        #if os(macOS)
++        .overlay(alignment: .bottomTrailing) {
++            if mvModel.videoURL != nil {
++                FloatingGlassCircleButton(
++                    systemImage: mvModel.isVisible ? "xmark" : "tv.fill",
++                    label: mvModel.isVisible ? "收起 MV" : "播放 MV",
++                    diameter: 30,
++                    iconSize: 13,
++                    action: { mvModel.toggle() }
++                )
++                .padding(10)
++                .transition(.opacity.combined(with: .scale(scale: 0.92)))
++            }
++        }
++        #endif
+     }
+ 
+     #if os(iOS)
+@@ -1329,6 +1363,9 @@ struct NowPlayingView: View {
+                 }
+                 .buttonStyle(.plain)
+                 .noFocusRing()
++                #if os(macOS)
++                .allowsHitTesting(!mvModel.isVisible)
++                #endif
+                 .accessibilityLabel("打开专辑：\(album.name)")
+             } else {
+                 artworkSurface(size: size, cornerRadius: cornerRadius)
+@@ -1337,6 +1374,11 @@ struct NowPlayingView: View {
+     }
+ 
+     private func artworkSurface(size: CGFloat, cornerRadius: CGFloat? = nil) -> some View {
++        #if os(macOS)
++        let mvActive = mvModel.isVisible && mvModel.videoURL != nil
++        #else
++        let mvActive = false
++        #endif
+         ZStack {
+             Rectangle()
+                 .fill(.white.opacity(0.06))
+@@ -1349,6 +1391,9 @@ struct NowPlayingView: View {
+                 Image(platformImage: artworkImage)
+                     .resizable()
+                     .aspectRatio(contentMode: .fill)
++                    .blur(radius: mvActive ? 26 : 0)
++                    .scaleEffect(mvActive ? 1.08 : 1)
++                    .animation(.easeInOut(duration: 0.32), value: mvActive)
+                     .transition(.opacity)
+             }
+             #if os(macOS)
+@@ -1362,6 +1407,31 @@ struct NowPlayingView: View {
+                     .animation(.easeInOut(duration: 0.45), value: showsDesktopMotionCover)
+                     .id(cover.url)
+                     .transition(.opacity)
++                    .blur(radius: mvActive ? 26 : 0)
++                    .scaleEffect(mvActive ? 1.08 : 1)
++                    .animation(.easeInOut(duration: 0.32), value: mvActive)
++            }
++
++            if mvActive, let mvURL = mvModel.videoURL {
++                let cardWidth = size * 0.92
++                ZStack {
++                    Color.black.opacity(0.72)
++                    DesktopMVVideoLayer(
++                        url: mvURL,
++                        playing: player.isPlaying && player.showNowPlaying,
++                        onReady: {},
++                        onFailure: { mvModel.handlePlaybackFailure() }
++                    )
++                }
++                .frame(width: cardWidth, height: cardWidth * 9 / 16)
++                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
++                .overlay(
++                    RoundedRectangle(cornerRadius: 14, style: .continuous)
++                        .stroke(.white.opacity(0.14), lineWidth: 1)
++                )
++                .shadow(color: .black.opacity(0.45), radius: 18, y: 8)
++                .transition(.opacity.combined(with: .scale(scale: 0.96)))
++                .allowsHitTesting(false)
+             }
+             #endif
+         }
